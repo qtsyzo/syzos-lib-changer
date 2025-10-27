@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>.so String Editor</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #101010;
+      color: #f1f1f1;
+      text-align: center;
+      padding: 20px;
+    }
+    h1 { color: #00e676; }
+    input[type="file"] { margin: 20px; }
+    .string-container { 
+      max-width: 800px; 
+      margin: 0 auto; 
+      text-align: left; 
+      background: #1e1e1e; 
+      padding: 15px; 
+      border-radius: 10px; 
+      overflow-y: auto; 
+      height: 400px;
+    }
+    .string-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .string-item input {
+      width: 50%;
+      padding: 4px;
+      border: none;
+      border-radius: 5px;
+      font-family: monospace;
+    }
+    button {
+      margin-top: 20px;
+      padding: 10px 15px;
+      background: #00e676;
+      color: black;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:disabled {
+      background: gray;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <h1>.so String Editor</h1>
+  <input type="file" id="fileInput" accept=".so,.elf" />
+  <div id="fileInfo"></div>
+  <div id="stringList" class="string-container"></div>
+  <button id="saveButton" disabled>Download Modified .so</button>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const stringList = document.getElementById('stringList');
+    const fileInfo = document.getElementById('fileInfo');
+    const saveButton = document.getElementById('saveButton');
+
+    let buffer, bytes, strings = [];
+
+    fileInput.addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      fileInfo.textContent = `Loaded file: ${file.name} (${file.size} bytes)`;
+      buffer = await file.arrayBuffer();
+      bytes = new Uint8Array(buffer);
+      strings = findStrings(bytes);
+      displayStrings();
+    });
+
+    function findStrings(bytes, minLen = 4) {
+      const result = [];
+      let i = 0;
+      while (i < bytes.length) {
+        let j = i;
+        while (j < bytes.length && bytes[j] >= 32 && bytes[j] <= 126) j++;
+        const len = j - i;
+        if (len >= minLen) {
+          const str = new TextDecoder().decode(bytes.slice(i, j));
+          result.push({ offset: i, length: len, text: str });
+        }
+        i = j + 1;
+      }
+      return result;
+    }
+
+    function displayStrings() {
+      stringList.innerHTML = '';
+      strings.forEach((str, index) => {
+        const div = document.createElement('div');
+        div.className = 'string-item';
+        const label = document.createElement('div');
+        label.textContent = `"${str.text}" (len: ${str.length})`;
+        const input = document.createElement('input');
+        input.value = str.text;
+
+        input.addEventListener('input', () => {
+          const encoded = new TextEncoder().encode(input.value);
+          if (encoded.length > str.length) {
+            input.style.border = '2px solid red';
+          } else {
+            input.style.border = '';
+            bytes.set(encoded, str.offset);
+            for (let k = encoded.length; k < str.length; k++) bytes[str.offset + k] = 0;
+            saveButton.disabled = false;
+          }
+        });
+
+        div.appendChild(label);
+        div.appendChild(input);
+        stringList.appendChild(div);
+      });
+    }
+
+    saveButton.addEventListener('click', () => {
+      const blob = new Blob([bytes], { type: 'application/octet-stream' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'modified.so';
+      a.click();
+    });
+  </script>
+</body>
+</html>
